@@ -30,7 +30,6 @@ def get_messages(
 
 @router.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
-
     await manager.connect(room_id, websocket)
 
     try:
