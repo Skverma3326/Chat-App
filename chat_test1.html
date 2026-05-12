@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Chat Test</title>
+</head>
+<body>
+
+    <h2>WebSocket Chat</h2>
+
+    <input type="text" id="messageInput" placeholder="Enter message">
+
+    <button onclick="sendMessage()">
+        Send
+    </button>
+
+    <ul id="messages"></ul>
+
+    <script>
+
+        const ws = new WebSocket(
+            "ws://127.0.0.1:8000/ws/3_4"
+        );
+
+        ws.onopen = () => {
+            console.log("Connected");
+        };
+
+        ws.onmessage = (event) => {
+
+            console.log("Received:", event.data);
+
+            const li = document.createElement("li");
+
+            li.textContent = event.data;
+
+            document
+                .getElementById("messages")
+                .appendChild(li);
+        };
+
+        ws.onerror = (error) => {
+            console.log("WebSocket Error:", error);
+        };
+
+        ws.onclose = () => {
+            console.log("Connection closed");
+        };
+
+        function sendMessage() {
+
+            const input =
+                document.getElementById("messageInput");
+
+            const payload = {
+                sender_id: "3",
+                receiver_id: "4",
+                text: input.value
+            };
+
+            ws.send(JSON.stringify(payload));
+
+            input.value = "";
+        }
+
+    </script>
+
+</body>
+</html>

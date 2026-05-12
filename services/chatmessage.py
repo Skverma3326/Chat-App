@@ -1,9 +1,12 @@
-from fastapi import HTTPException
-import uuid
-from schemas.message import ChatRequest,GetChat
 from datetime import datetime
+import uuid
 
-message = []
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from chatbackend.models.chatmessage import Message
+from chatbackend.schemas.message import ChatRequest
+
 
 def success_response(data):
     return {
@@ -13,53 +16,92 @@ def success_response(data):
     }
 
 
-def error_response(code, message):
+
+def build_room_id(sender_id: str, receiver_id: str) -> str:
+    return "_".join(sorted([str(sender_id), str(receiver_id)]))
+
+
+def serialize_message(msg: Message) -> dict:
     return {
-        "status": "error",
-        "data": None,
-        "error": {
-            "code": code,
-            "message": message
-        }
+        "id": msg.id,
+        "sender_id": msg.sender_id,
+        "receiver_id": msg.receiver_id,
+        "room_id": msg.room_id,
+        "text": msg.text,
+        "created_at": msg.created_at.isoformat()
     }
 
-def send_chat_msg(req:ChatRequest):
-    room_id = "_".join(sorted([str(req.sender_id), str(req.receiver_id)]))
-    msg = {
-         "id": str(uuid.uuid4()),
-        "sender_id": req.sender_id,
-        "receiver_id":req.receiver_id,
-        "room_id": room_id,
-        "text": req.text,
-        "created_at": datetime.utcnow().isoformat()
+
+def build_realtime_message(msg: Message) -> dict:
+    return {
+        "id": msg.id,
+        "sender_id": msg.sender_id,
+        "receiver_id": msg.receiver_id,
+        "room_id": msg.room_id,
+        "text": msg.text,
+        "timestamp": msg.created_at.isoformat()
     }
 
-    message.append(msg)
 
-    return success_response(msg)
+def create_chat_message(req: ChatRequest, db: Session) -> Message:
+    msg = Message(
+        id=str(uuid.uuid4()),
+        sender_id=req.sender_id,
+        receiver_id=req.receiver_id,
+        room_id=build_room_id(req.sender_id, req.receiver_id),
+        text=req.text,
+        created_at=datetime.utcnow()
+    )
+
+    try:
+        db.add(msg)
+        db.commit()
+        db.refresh(msg)
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    return msg
 
 
-def get_chat(sender_id,receiver_id,page=1,limit=10):
-    result= []
-    room_id = "_".join(sorted([str(sender_id), str(receiver_id)]))
-    for msg in message:
-        if room_id == msg["room_id"]:
-            result.append(msg)
-    
-    result.sort(key=lambda x: x["created_at"])
-    total = len(result)
+def send_chat_msg(req: ChatRequest, db: Session) -> dict:
+    msg = create_chat_message(req, db)
+    return success_response(serialize_message(msg))
 
-    start = (page-1) * limit
-    end = start+limit
-    final_result = result[start:end]
+
+def get_chat(
+    sender_id: str,
+    receiver_id: str,
+    db: Session,
+    page: int = 1,
+    limit: int = 10
+) -> dict:
+    room_id = build_room_id(sender_id, receiver_id)
+
+    offset = (page - 1) * limit
+
+    messages = (
+        db.query(Message)
+        .filter(Message.room_id == room_id)
+        .order_by(Message.created_at.asc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    total = (
+        db.query(Message)
+        .filter(Message.room_id == room_id)
+        .count()
+    )
+
     return {
         "status": "success",
         "data": {
-            "messages": final_result,
+            "messages": [serialize_message(msg) for msg in messages],
             "page": page,
             "limit": limit,
             "total_count": total
         },
         "error": None
     }
-        
