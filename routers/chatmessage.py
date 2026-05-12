@@ -1,9 +1,13 @@
 import json
 from datetime import datetime
+from fastapi import Depends
 from fastapi import HTTPException, APIRouter, Query, WebSocket,WebSocketDisconnect
-from schemas.message import ChatRequest
-from services.chatmessage import send_chat_msg, get_chat
-from services.websocket_manager import manager
+from chatbackend.schemas.message import ChatRequest
+from chatbackend.services.chatmessage import send_chat_msg, get_chat
+from chatbackend.services.websocket_manager import manager
+from sqlalchemy.orm import Session
+from chatbackend.db.db import get_db
+from fastapi import Depends
 
 router = APIRouter()
 
@@ -22,14 +26,20 @@ def get_messages(
     sender_id: str,
     receiver_id: str,
     page: int = Query(1, gt=0),
-    limit: int = Query(10, gt=0, le=100)
+    limit: int = Query(10, gt=0, le=100),
+    db: Session = Depends(get_db)
 ):
-    return get_chat(sender_id, receiver_id, page, limit)
 
-
+    return get_chat(
+        sender_id,
+        receiver_id,
+        db,
+        page,
+        limit
+    )
 
 @router.websocket("/ws/{room_id}")
-async def websocket_endpoint(websocket: WebSocket, room_id: str):
+async def websocket_endpoint(websocket: WebSocket, room_id: str,db: Session = Depends(get_db)):
     await manager.connect(room_id, websocket)
 
     try:
@@ -38,7 +48,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             parsed = json.loads(data)
 
             # save message
-            send_chat_msg(ChatRequest(**parsed))
+            send_chat_msg(ChatRequest(**parsed),db)
             message_payload = {
                 "sender_id": parsed["sender_id"],
                 "receiver_id": parsed["receiver_id"],

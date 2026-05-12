@@ -135,7 +135,7 @@
 #         await manager.broadcast(f"Client #{client_id} left the chat")
 
 from fastapi import FastAPI, WebSocket
-from routers.chatmessage import router
+from chatbackend.routers.chatmessage import router
 
 app = FastAPI()
 
